@@ -238,6 +238,7 @@ h2.sec .spacer{flex:1}
   <header>
     <div class="logo"><img src="apple-touch-icon.png" alt="">枝杈</div>
     <div class="spacer"></div>
+    <button class="iconbtn" id="btnSync" title="云同步">☁</button>
     <button class="iconbtn" id="btnExport" title="导出">↥</button>
     <button class="iconbtn" id="btnImport" title="导入">↧</button>
     <button class="iconbtn" id="btnExample" title="载入示例">✦</button>
@@ -316,6 +317,9 @@ h2.sec .spacer{flex:1}
 'use strict';
 /* ================= 数据 ================= */
 const KEY='zhi-cha-v2';
+const SYNC_KEY='zhicha-sync-v1';
+let syncCfg=(function(){try{return JSON.parse(localStorage.getItem(SYNC_KEY))||{}}catch(e){return{}}})();
+function storeSync(){try{localStorage.setItem(SYNC_KEY,JSON.stringify(syncCfg))}catch(e){}}
 const PALETTE=['#c96f4a','#7a9b76','#7d94b0','#c9a04e','#a2769b','#6e8c9e','#b05f5f','#8a9b5c','#9b7fbc','#8f8578'];
 const REC_TYPES={
   money:{ic:'💰',name:'金钱',color:'#c96f4a'},
@@ -344,7 +348,7 @@ function load(){
   }catch(e){}
   return null;
 }
-function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('本地保存失败')}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('本地保存失败')}scheduleSync()}
 function reheat(){alpha=1}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -741,7 +745,7 @@ function openModal(title,html,onOk){
   $('modalMask').classList.add('show');
   const f=$('modalBody').querySelector('input,textarea');if(f)setTimeout(()=>f.focus(),50);
 }
-function closeModal(){$('modalMask').classList.remove('show');modalConfirm=null;$('modalOk').textContent='保存'}
+function closeModal(){$('modalMask').classList.remove('show');modalConfirm=null;$('modalOk').textContent='保存';$('modalOk').style.display=''}
 $('modalCancel').onclick=closeModal;
 $('modalMask').addEventListener('click',e=>{if(e.target===$('modalMask'))closeModal()});
 $('modalOk').onclick=()=>{if(modalConfirm&&modalConfirm()!==false)closeModal()};
@@ -954,6 +958,127 @@ $('btnWipe').onclick=()=>{
   });
   $('modalOk').textContent='确认删除';
 };
+
+/* ================= 云同步（GitHub Gist 免费方案） ================= */
+const GIST_FILE='zhicha-data.json';
+function contentHashOf(d){
+  const c=(d.characters||[]).map(n=>({id:n.id,name:n.name,role:n.role,location:n.location,locationNote:n.locationNote,status:n.status,skills:n.skills||[],note:n.note,color:n.color}));
+  return JSON.stringify({c:c,r:d.relations||[],rec:d.records||[]});
+}
+function contentHash(){return contentHashOf(data)}
+async function gh(method,url,body){
+  const r=await fetch(url,{method:method,headers:{'Authorization':'Bearer '+syncCfg.token,'Accept':'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return r.json();
+}
+function parseRemote(s){const d=JSON.parse(s);if(!d||!Array.isArray(d.characters))throw new Error('bad data');d.records=d.records||[];d.relations=d.relations||[];return d;}
+function applyRemote(d){data=d;personId=null;selected=null;ensurePositions();save();reheat();renderAll();}
+async function pushCloud(force){
+  if(!syncCfg.token){toast('请先绑定 Token');return false;}
+  if(!force&&contentHash()===syncCfg.lastHash)return true;
+  const payload={description:'枝杈数据备份',public:false,files:{[GIST_FILE]:{content:JSON.stringify(data)}}};
+  try{
+    const g=syncCfg.gistId
+      ?await gh('PATCH','https://api.github.com/gists/'+syncCfg.gistId,payload)
+      :await gh('POST','https://api.github.com/gists',payload);
+    syncCfg.gistId=g.id;syncCfg.lastHash=contentHash();syncCfg.lastPushAt=Date.now();storeSync();
+    return true;
+  }catch(e){toast('云端上传失败：'+e.message);return false;}
+}
+async function pullCloud(silent){
+  if(!syncCfg.token||!syncCfg.gistId){if(!silent)toast('还未绑定，或云端还没有备份');return false;}
+  try{
+    const g=await gh('GET','https://api.github.com/gists/'+syncCfg.gistId);
+    const f=g.files&&g.files[GIST_FILE];
+    if(!f){if(!silent)toast('云端暂无备份');return false;}
+    const d=parseRemote(f.content);
+    applyRemote(d);
+    syncCfg.lastHash=contentHash();syncCfg.lastPullAt=Date.now();storeSync();
+    if(!silent)toast('已拉取云端数据 ☁');
+    return true;
+  }catch(e){if(!silent)toast('拉取失败：'+e.message);return false;}
+}
+let syncTimer=null;
+function scheduleSync(){
+  if(!syncCfg.token)return;
+  clearTimeout(syncTimer);
+  syncTimer=setTimeout(function(){if(contentHash()!==syncCfg.lastHash)pushCloud(false)},6000);
+}
+function syncStatusText(){
+  if(!syncCfg.token)return'未绑定 · 数据目前只保存在本机浏览器';
+  return'已绑定 ✓'+(syncCfg.gistId?'':' · 首次上传时自动创建云端备份')
+    +(syncCfg.lastPushAt?' · 上次上传 '+new Date(syncCfg.lastPushAt).toLocaleString('zh-CN'):'')
+    +(syncCfg.lastPullAt?' · 上次拉取 '+new Date(syncCfg.lastPullAt).toLocaleString('zh-CN'):'');
+}
+$('btnSync').onclick=function(){
+  openModal('☁️ 云端同步（免费）',`
+    <div class="field"><label>GitHub Token（只存本机浏览器，相当于云备份钥匙）</label>
+      <input id="syncToken" type="password" placeholder="${syncCfg.token?'已绑定，重新粘贴可更换':'粘贴 ghp_ 开头的 Token'}"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn" id="syncBind">绑定</button>
+      <button class="btn" id="syncPush">⬆ 上传云端</button>
+      <button class="btn" id="syncPull">⬇ 拉取云端</button>
+      <button class="btn" id="syncUnbind">解除绑定</button>
+    </div>
+    <div id="syncStatus" style="font-size:12.5px;color:var(--muted);line-height:1.9"></div>
+    <div style="font-size:12.5px;color:var(--muted);line-height:1.9;margin-top:10px;border-top:1px solid #e8e0d4;padding-top:10px">
+      还没有 Token？<a href="https://github.com/settings/tokens/new?scopes=gist&description=zhicha-sync" target="_blank" rel="noopener" style="color:var(--brand);text-decoration:underline">点这里一键创建</a>（用你的 GitHub 登录 → 拉到页面底部点 Generate token → 复制以 ghp_ 开头的一串 → 回来粘贴绑定）。<br>
+      绑定后：本机改动自动上传云端；换设备打开时若云端有新数据会自动拉取。手机电脑同步，完全免费。
+    </div>`,function(){});
+  $('modalOk').style.display='none';
+  $('syncStatus').textContent=syncStatusText();
+  $('syncBind').onclick=async function(){
+    const t=$('syncToken').value.trim();
+    if(!t){toast('请先粘贴 Token');return;}
+    syncCfg.token=t;$('syncBind').textContent='验证中…';$('syncBind').disabled=true;
+    try{
+      const list=await gh('GET','https://api.github.com/gists?per_page=100');
+      const g=list.find(function(x){return x.files&&x.files[GIST_FILE]});
+      if(g){
+        syncCfg.gistId=g.id;storeSync();
+        if(!data.characters.length&&!data.relations.length&&!data.records.length){
+          applyRemote(parseRemote(g.files[GIST_FILE].content));
+          toast('绑定成功，已拉取云端数据 ☁');closeModal();return;
+        }
+      }else storeSync();
+      toast('绑定成功');
+      $('syncStatus').textContent=syncStatusText();
+    }catch(e){toast('Token 无效或网络错误（'+e.message+'）');syncCfg.token='';}
+    $('syncBind').textContent='绑定';$('syncBind').disabled=false;
+  };
+  $('syncPush').onclick=async function(){
+    $('syncPush').textContent='上传中…';
+    const ok=await pushCloud(true);
+    $('syncPush').textContent='⬆ 上传云端';
+    if(ok){$('syncStatus').textContent=syncStatusText();toast('已上传到云端 ☁');}
+  };
+  $('syncPull').onclick=async function(){
+    if(data.characters.length&&!(syncCfg.lastHash&&contentHash()===syncCfg.lastHash)&&!confirm('本机有未上传的改动，拉取会用云端数据覆盖本机，确定吗？'))return;
+    $('syncPull').textContent='拉取中…';
+    const ok=await pullCloud(false);
+    $('syncPull').textContent='⬇ 拉取云端';
+    if(ok){$('syncStatus').textContent=syncStatusText();closeModal();}
+  };
+  $('syncUnbind').onclick=function(){
+    syncCfg={};storeSync();$('syncStatus').textContent=syncStatusText();toast('已解除绑定');
+  };
+};
+/* 启动时检查云端是否有新数据，有则自动拉取 */
+(function(){
+  if(!syncCfg.token||!syncCfg.gistId)return;
+  setTimeout(async function(){
+    try{
+      const g=await gh('GET','https://api.github.com/gists/'+syncCfg.gistId);
+      const f=g.files&&g.files[GIST_FILE];if(!f)return;
+      const rh=contentHashOf(parseRemote(f.content)),lh=contentHash();
+      if(rh===lh){syncCfg.lastHash=lh;storeSync();return;}
+      if(syncCfg.lastHash&&lh===syncCfg.lastHash){
+        const ok=await pullCloud(true);
+        if(ok)toast('已自动同步云端最新数据 ☁');
+      }else toast('云端和本机都有改动，点右上角 ☁ 处理');
+    }catch(e){}
+  },1200);
+})();
 
 /* 载入示例 */
 $('btnExample').onclick=()=>{
