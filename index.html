@@ -273,7 +273,10 @@ h2.sec .spacer{flex:1}
     <!-- 人物 -->
     <div class="page" id="page-people"><div class="maxw">
       <div class="stat-row" id="peopleStats"></div>
-      <div class="filters" id="ppFilters"></div>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+        <div class="filters" id="ppFilters" style="flex:1"></div>
+        <button class="del-rec" id="btnWipe" style="white-space:nowrap;color:#c0392b;opacity:.85;font-size:13px;padding:6px 4px">🗑 清空全部</button>
+      </div>
       <div class="card" id="peopleList"></div>
     </div></div>
 
@@ -366,7 +369,7 @@ function setTab(t){
     if(p==='graph') el.classList.toggle('inactive',t!=='graph');
     else el.classList.toggle('on',p===t);
   });
-  $('fab').style.display=(t==='graph'||t==='person')?'none':'';
+  $('fab').style.display=(t==='person')?'none':'';
   resize();
   renderAll();
 }
@@ -738,7 +741,7 @@ function openModal(title,html,onOk){
   $('modalMask').classList.add('show');
   const f=$('modalBody').querySelector('input,textarea');if(f)setTimeout(()=>f.focus(),50);
 }
-function closeModal(){$('modalMask').classList.remove('show');modalConfirm=null}
+function closeModal(){$('modalMask').classList.remove('show');modalConfirm=null;$('modalOk').textContent='保存'}
 $('modalCancel').onclick=closeModal;
 $('modalMask').addEventListener('click',e=>{if(e.target===$('modalMask'))closeModal()});
 $('modalOk').onclick=()=>{if(modalConfirm&&modalConfirm()!==false)closeModal()};
@@ -932,6 +935,27 @@ $('fileInput').onchange=e=>{
   }catch(err){toast('文件格式不对')}e.target.value=''};
   r.readAsText(f);
 };
+/* 一键清空：删除所有人物和关系 */
+$('btnWipe').onclick=()=>{
+  if(!data.characters.length&&!data.relations.length){toast('当前没有人物和关系');return;}
+  openModal('⚠️ 清空全部',`
+    <div class="field" style="font-size:14px;line-height:1.9">
+      将删除全部 <b>${data.characters.length}</b> 个人物和 <b>${data.relations.length}</b> 段关系，<br>
+      与人物相关的记录（金钱、礼物、对话、物品、计划、想法）也会一并删除。<br><br>
+      <b style="color:#c0392b">此操作不可恢复！</b>建议先在右上角 ✦ 导出备份。
+    </div>`,()=>{
+    const ids=new Set(data.characters.map(n=>n.id));
+    data.records=data.records.filter(r=>{
+      const refs=[...(r.charIds||[]),...(r.about?[r.about]:[]),...(r.owner?[r.owner]:[])];
+      return !refs.some(id=>ids.has(id));
+    });
+    data.characters=[];data.relations=[];
+    personId=null;selected=null;save();reheat();renderAll();setTab('people');toast('已清空全部');
+  });
+  $('modalOk').textContent='确认删除';
+};
+
+/* 载入示例 */
 $('btnExample').onclick=()=>{
   if(data.characters.length&&!confirm('载入示例会覆盖当前数据，确定吗？'))return;
   const names=[['林墨','私家侦探','','active'],['苏晚','报社记者','','active'],['陆沉','警探','','active'],
