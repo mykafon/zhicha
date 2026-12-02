@@ -1,0 +1,979 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>枝杈 · 人物关系手账</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#faf6f0">
+<meta name="description" content="记录人物之间的一切：关系、金钱、礼物、对话、想法、计划、物品">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="枝杈">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<style>
+:root{
+  --bg:#faf6f0;
+  --card:#ffffff;
+  --ink:#3d3229;
+  --muted:#9b8b7a;
+  --line:#efe7dc;
+  --brand:#c96f4a;      /* 陶土橘 */
+  --brand-soft:#fbeee6;
+  --green:#7a9b76;
+  --blue:#7d94b0;
+  --gold:#c9a04e;
+  --shadow:0 1px 2px rgba(90,70,50,.05),0 6px 20px rgba(90,70,50,.06);
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:var(--bg);color:var(--ink);font-size:14px;
+}
+button,input,textarea,select{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer}
+.app{height:100vh;height:100dvh;display:flex;flex-direction:column}
+
+/* 顶栏 */
+header{
+  flex:none;padding:calc(10px + env(safe-area-inset-top)) 18px 10px;
+  display:flex;align-items:center;gap:10px;
+}
+.logo{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;letter-spacing:1px}
+.logo img{width:30px;height:30px;border-radius:9px;box-shadow:var(--shadow)}
+.spacer{flex:1}
+.iconbtn{
+  width:34px;height:34px;border:none;background:var(--card);border-radius:10px;box-shadow:var(--shadow);
+  display:grid;place-items:center;font-size:15px;color:var(--muted);transition:.15s;
+}
+.iconbtn:hover{color:var(--brand)}
+
+/* 页面容器 */
+.pages{flex:1;overflow:hidden;position:relative}
+.page{
+  position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  padding:6px 18px 110px;display:none;
+}
+.page.on{display:block}
+.maxw{max-width:680px;margin:0 auto}
+
+/* 底部 tab */
+.tabbar{
+  flex:none;display:flex;background:rgba(255,255,255,.9);backdrop-filter:blur(14px);
+  border-top:1px solid var(--line);padding:6px 8px calc(6px + env(safe-area-inset-bottom));
+}
+.tabbar button{
+  flex:1;border:none;background:none;display:flex;flex-direction:column;align-items:center;gap:2px;
+  color:var(--muted);font-size:11px;padding:4px 0;
+}
+.tabbar button .ic{font-size:21px;line-height:1}
+.tabbar button.on{color:var(--brand)}
+
+/* 卡片 */
+.card{background:var(--card);border-radius:16px;box-shadow:var(--shadow);padding:16px;margin-bottom:14px}
+h2.sec{font-size:15px;margin:6px 0 12px;display:flex;align-items:center;gap:8px}
+h2.sec .n{color:var(--muted);font-weight:400;font-size:12px}
+h2.sec .spacer{flex:1}
+.linklike{border:none;background:none;color:var(--brand);font-size:13px;padding:2px 4px}
+
+/* FAB */
+.fab{
+  position:fixed;right:20px;bottom:calc(76px + env(safe-area-inset-bottom));
+  width:54px;height:54px;border-radius:50%;border:none;background:var(--brand);color:#fff;
+  font-size:26px;box-shadow:0 6px 20px rgba(201,111,74,.4);z-index:30;transition:.15s;
+}
+.fab:active{transform:scale(.94)}
+
+/* 人物卡 */
+.person-row{display:flex;align-items:center;gap:12px;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.person-row:last-child{border-bottom:none}
+.avatar{
+  width:44px;height:44px;border-radius:14px;flex:none;display:grid;place-items:center;
+  color:#fff;font-weight:700;font-size:16px;
+}
+.person-row .info{flex:1;min-width:0}
+.person-row .name{font-weight:600;font-size:15px;display:flex;align-items:center;gap:6px}
+.person-row .sub{color:var(--muted);font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tag{
+  font-size:10px;padding:2px 8px;border-radius:20px;background:var(--brand-soft);color:var(--brand);white-space:nowrap;
+}
+.tag.gray{background:#f1ece4;color:var(--muted)}
+.tag.green{background:#eaf2e9;color:var(--green)}
+.tag.blue{background:#e9eef5;color:var(--blue)}
+.tag.gold{background:#f7efdd;color:var(--gold)}
+
+/* 时间线 */
+.tl-item{display:flex;gap:12px}
+.tl-left{flex:none;width:52px;text-align:right;padding-top:14px}
+.tl-left .d{font-size:15px;font-weight:700;color:var(--ink);line-height:1.1}
+.tl-left .m{font-size:10px;color:var(--muted)}
+.tl-dotcol{flex:none;width:14px;display:flex;flex-direction:column;align-items:center}
+.tl-dot{width:10px;height:10px;border-radius:50%;margin-top:17px;border:2px solid var(--card)}
+.tl-line{flex:1;width:2px;background:var(--line);margin-top:6px}
+.tl-body{flex:1;min-width:0;padding-bottom:16px}
+.rec-card{background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:12px 14px}
+.rec-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.rec-icon{font-size:15px}
+.rec-title{font-weight:600;font-size:13px}
+.rec-people{color:var(--muted);font-size:12px}
+.rec-text{font-size:13.5px;line-height:1.7;white-space:pre-wrap;word-break:break-word}
+.rec-note{color:var(--muted);font-size:12px;margin-top:6px;line-height:1.6}
+.rec-amount{font-weight:700;font-size:16px}
+.amount-out{color:var(--brand)}
+.amount-in{color:var(--green)}
+.bubble{
+  background:#f7f1e8;border-radius:12px;padding:8px 12px;margin:6px 0;font-size:13.5px;line-height:1.7;
+  white-space:pre-wrap;word-break:break-word;
+}
+.bubble .who{font-size:11px;color:var(--muted);display:block;margin-bottom:2px}
+.del-rec{
+  border:none;background:none;color:var(--muted);opacity:.5;font-size:12px;padding:2px;
+}
+.del-rec:hover{color:#c0392b;opacity:1}
+
+/* 图谱页 */
+.graph-wrap{position:fixed;inset:0;background:
+  radial-gradient(circle at 1px 1px,#e8ddd0 1px,transparent 0) 0 0/22px 22px,var(--bg);}
+.graph-wrap.inactive{display:none}
+#graph{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#graph.panning{cursor:grabbing}
+.gtop{
+  position:fixed;top:calc(64px + env(safe-area-inset-top));left:0;right:0;
+  display:flex;gap:8px;padding:0 18px;z-index:20;pointer-events:none;
+}
+.gtop .chip{
+  pointer-events:auto;border:none;background:rgba(255,255,255,.92);box-shadow:var(--shadow);
+  border-radius:20px;padding:7px 14px;font-size:13px;color:var(--ink);display:flex;align-items:center;gap:5px;
+}
+.gtop .chip.on{background:var(--ink);color:#fff}
+.canvas-tools{position:fixed;right:20px;bottom:calc(140px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:8px;z-index:20}
+.canvas-tools button{
+  width:36px;height:36px;border:none;background:rgba(255,255,255,.92);border-radius:11px;
+  box-shadow:var(--shadow);font-size:16px;display:grid;place-items:center;color:var(--muted)
+}
+.empty-tip{
+  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);text-align:center;
+  color:var(--muted);pointer-events:none;line-height:1.9;
+}
+.empty-tip b{font-size:15px;color:var(--ink)}
+
+/* SVG */
+.link{stroke:#b7a99a;stroke-width:1.8;transition:opacity .2s}
+.link:hover{stroke:var(--brand);stroke-width:2.6}
+.link-label{font-size:11px;fill:#6b5d4f;paint-order:stroke;stroke:#faf6f0;stroke-width:4px;stroke-linejoin:round;pointer-events:none;transition:opacity .2s}
+.node{cursor:pointer}
+.node circle.body,.node rect.body{stroke:#fff;stroke-width:2.5;filter:drop-shadow(0 2px 4px rgba(90,70,50,.18));transition:opacity .2s}
+.node text{font-size:12px;font-weight:600;fill:#fff;text-anchor:middle;dominant-baseline:central;pointer-events:none;transition:opacity .2s}
+.node .halo{fill:none;stroke-width:2;opacity:0;transition:opacity .2s}
+.node.selected .halo{opacity:1}
+.node.ghost .body{opacity:.35}
+.node.ghost text{opacity:.45}
+.dim{opacity:.3}
+
+/* 弹窗 */
+.modal-mask{position:fixed;inset:0;background:rgba(61,50,41,.4);display:none;place-items:center;z-index:50;padding:16px}
+.modal-mask.show{display:grid}
+.modal{
+  width:440px;max-width:100%;max-height:calc(100dvh - 40px);overflow-y:auto;
+  background:#fff;border-radius:20px;padding:20px;
+}
+.modal h3{margin:0 0 14px;font-size:16px}
+.modal .actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.field{margin-bottom:12px}
+.field label{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+.field input,.field textarea,.field select{
+  width:100%;border:1px solid var(--line);border-radius:10px;padding:9px 11px;background:#fdfaf6;outline:none;resize:vertical
+}
+.field input:focus,.field textarea:focus,.field select:focus{border-color:#e5b89d;box-shadow:0 0 0 3px rgba(201,111,74,.1)}
+.field textarea{min-height:70px}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff}
+.seg button{flex:1;border:none;background:none;padding:8px;color:var(--muted);font-size:13px}
+.seg button.on{background:var(--brand);color:#fff}
+.typegrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.typegrid button{
+  border:1px solid var(--line);background:#fdfaf6;border-radius:12px;padding:10px 4px;
+  display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--muted)
+}
+.typegrid button .ic{font-size:20px}
+.typegrid button.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
+.chiprow{display:flex;gap:8px;flex-wrap:wrap}
+.chiprow .pick{
+  border:1px solid var(--line);background:#fdfaf6;border-radius:20px;padding:6px 12px;font-size:13px;color:var(--muted);
+}
+.chiprow .pick.on{background:var(--brand-soft);border-color:var(--brand);color:var(--brand);font-weight:600}
+.color-chip{width:26px;height:26px;border-radius:50%;border:2px solid transparent;cursor:pointer}
+.color-chip.on{border-color:var(--ink);transform:scale(1.12)}
+.btn{
+  border:1px solid var(--line);background:#fff;border-radius:10px;padding:8px 14px;transition:.15s;
+}
+.btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+.btn.danger{color:#c0392b}
+.toast{
+  position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);
+  background:#3d3229;color:#fff;padding:9px 16px;border-radius:10px;opacity:0;pointer-events:none;
+  transition:.25s;z-index:100;font-size:13px
+}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+.hint{color:var(--muted);text-align:center;padding:40px 10px;line-height:2}
+.filters{display:flex;gap:8px;overflow-x:auto;padding:8px 0 12px;-webkit-overflow-scrolling:touch}
+.filters .chip{
+  flex:none;border:none;background:var(--card);box-shadow:var(--shadow);border-radius:20px;
+  padding:6px 14px;font-size:13px;color:var(--muted);
+}
+.filters .chip.on{background:var(--ink);color:#fff}
+.skill-tag{display:inline-flex;align-items:center;gap:4px;background:var(--brand-soft);color:var(--brand);
+  border-radius:8px;padding:4px 10px;font-size:12px;margin:0 6px 6px 0}
+.stat-row{display:flex;gap:10px;margin-bottom:14px}
+.stat-box{flex:1;background:var(--card);border-radius:14px;box-shadow:var(--shadow);padding:12px;text-align:center}
+.stat-box .v{font-size:18px;font-weight:700}
+.stat-box .k{font-size:11px;color:var(--muted);margin-top:2px}
+@media (max-width:500px){ .typegrid{grid-template-columns:repeat(3,1fr)} }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="logo"><img src="apple-touch-icon.png" alt="">枝杈</div>
+    <div class="spacer"></div>
+    <button class="iconbtn" id="btnExport" title="导出">↥</button>
+    <button class="iconbtn" id="btnImport" title="导入">↧</button>
+    <button class="iconbtn" id="btnExample" title="载入示例">✦</button>
+    <input type="file" id="fileInput" accept="application/json,.json" hidden>
+  </header>
+
+  <div class="pages">
+    <!-- 图谱 -->
+    <div class="graph-wrap" id="page-graph">
+      <svg id="graph">
+        <defs>
+          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 0 1 L 10 5 L 0 9 z" fill="context-stroke"></path>
+          </marker>
+        </defs>
+        <g id="viewport"><g id="links"></g><g id="nodes"></g></g>
+      </svg>
+      <div class="empty-tip" id="emptyTip"><b>还没有人物</b><br>点右下角 ＋ 开始记录</div>
+      <div class="gtop" id="graphFilters"></div>
+      <div class="canvas-tools">
+        <button id="btnZoomIn">＋</button>
+        <button id="btnZoomOut">－</button>
+        <button id="btnFit">⤢</button>
+      </div>
+    </div>
+
+    <!-- 时间线 -->
+    <div class="page" id="page-timeline"><div class="maxw">
+      <div class="filters" id="tlFilters"></div>
+      <div id="timelineList"></div>
+    </div></div>
+
+    <!-- 人物 -->
+    <div class="page" id="page-people"><div class="maxw">
+      <div class="stat-row" id="peopleStats"></div>
+      <div class="filters" id="ppFilters"></div>
+      <div class="card" id="peopleList"></div>
+    </div></div>
+
+    <!-- 物品库 -->
+    <div class="page" id="page-items"><div class="maxw">
+      <div id="itemsList"></div>
+    </div></div>
+
+    <!-- 人物详情 -->
+    <div class="page" id="page-person"><div class="maxw" id="personBody"></div></div>
+  </div>
+
+  <button class="fab" id="fab">＋</button>
+
+  <nav class="tabbar">
+    <button data-tab="graph" class="on"><span class="ic">🌿</span>枝杈</button>
+    <button data-tab="timeline"><span class="ic">🕰</span>时间线</button>
+    <button data-tab="people"><span class="ic">🫂</span>人物</button>
+    <button data-tab="items"><span class="ic">🎁</span>物品库</button>
+  </nav>
+</div>
+
+<div class="modal-mask" id="modalMask">
+  <div class="modal">
+    <h3 id="modalTitle"></h3>
+    <div id="modalBody"></div>
+    <div class="actions">
+      <button class="btn" id="modalCancel">取消</button>
+      <button class="btn primary" id="modalOk">保存</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+'use strict';
+/* ================= 数据 ================= */
+const KEY='zhi-cha-v2';
+const PALETTE=['#c96f4a','#7a9b76','#7d94b0','#c9a04e','#a2769b','#6e8c9e','#b05f5f','#8a9b5c','#9b7fbc','#8f8578'];
+const REC_TYPES={
+  money:{ic:'💰',name:'金钱',color:'#c96f4a'},
+  gift:{ic:'🎁',name:'礼物',color:'#a2769b'},
+  dialogue:{ic:'💬',name:'对话',color:'#7d94b0'},
+  thought:{ic:'💡',name:'想法',color:'#c9a04e'},
+  plan:{ic:'📌',name:'计划',color:'#7a9b76'},
+  item:{ic:'📦',name:'物品',color:'#8f8578'},
+};
+const STATUS={active:{t:'在往来',c:'green'},noContact:{t:'不再往来',c:'gray'},farewell:{t:'已经再见',c:'gold'}};
+let data=load()||emptyData();
+let tab='graph', tlFilter='all', ppFilter='all', personId=null, graphFilter='all';
+let selected=null, hovered=null, transform={x:0,y:0,k:1}, alpha=1;
+
+function emptyData(){return{characters:[],relations:[],records:[]}}
+function uid(){return Math.random().toString(36).slice(2,10)}
+function load(){
+  try{
+    const s=localStorage.getItem(KEY); if(s){const d=JSON.parse(s);
+      if(d&&Array.isArray(d.characters)) {d.records=d.records||[];d.relations=d.relations||[];return d;}}
+    // 迁移旧版数据
+    const old=localStorage.getItem('character-graph-v1');
+    if(old){const d=JSON.parse(old);
+      return{characters:(d.characters||[]).map(n=>({...n,status:'active',skills:[],location:''})),
+        relations:d.relations||[],records:[]};}
+  }catch(e){}
+  return null;
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data))}catch(e){toast('本地保存失败')}}
+function reheat(){alpha=1}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),1800)}
+function charById(id){return data.characters.find(n=>n.id===id)}
+function colorOf(n){return n.color||'#c96f4a'}
+function initials(name){const a=Array.from(name||'?');return a.length<=2?name:a[0]+a[a.length-1]}
+function radiusOf(n){const len=Array.from(n.name||'?').length;return Math.max(22,Math.min(64,9+len*6.5))}
+function hash01(str){let h=2166136261;for(let i=0;i<str.length;i++){h^=str.charCodeAt(i);h=Math.imul(h,16777619)}return((h>>>0)%10000)/10000}
+function today(){const d=new Date();return d.toISOString().slice(0,10)}
+function fmtDate(s){if(!s)return'——';const[y,m,d]=s.split('-');return`${Number(m)}月${Number(d)}日`}
+
+/* ================= Tab 切换 ================= */
+const PAGES=['graph','timeline','people','items','person'];
+function setTab(t){
+  tab=t;
+  document.querySelectorAll('.tabbar button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));
+  PAGES.forEach(p=>{
+    const el=p==='graph'?$('page-graph'):$('page-'+p);
+    const on=p===t||(t!=='graph'&&p==='graph'&&false);
+    el.classList.toggle(t==='graph'?'on':'inactive',false);
+    if(p==='graph') el.classList.toggle('inactive',t!=='graph');
+    else el.classList.toggle('on',p===t);
+  });
+  $('fab').style.display=(t==='graph'||t==='person')?'none':'';
+  resize();
+  renderAll();
+}
+document.querySelector('.tabbar').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(b) setTab(b.dataset.tab);
+});
+
+/* ================= 图谱渲染 ================= */
+const svg=$('graph'),viewport=$('viewport'),gLinks=$('links'),gNodes=$('nodes');
+let W=0,H=0;
+function resize(){
+  const r=svg.getBoundingClientRect(); if(!r.width) return;
+  W=r.width;H=r.height;svg.setAttribute('viewBox',`0 0 ${W} ${H}`);
+}
+window.addEventListener('resize',resize);
+
+function renderGraphFilters(){
+  const counts={all:data.characters.length,active:0,noContact:0,farewell:0};
+  data.characters.forEach(n=>counts[n.status||'active']++);
+  $('graphFilters').innerHTML=[['all','全部'],['active','在往来'],['noContact','不再往来'],['farewell','已经再见']]
+    .map(([k,t])=>`<button class="chip ${graphFilter===k?'on':''}" data-f="${k}">${t} ${counts[k]}</button>`).join('');
+}
+$('graphFilters').addEventListener('click',e=>{
+  const b=e.target.closest('.chip'); if(b){graphFilter=b.dataset.f;renderGraphFilters();render();}
+});
+
+function visibleNodes(){
+  return data.characters.filter(n=>graphFilter==='all'||(n.status||'active')===graphFilter);
+}
+function render(){
+  const vis=new Set(visibleNodes().map(n=>n.id));
+  const pairCount={},seen={};
+  data.relations.forEach(l=>{
+    if(!vis.has(l.from)||!vis.has(l.to))return;
+    const k=[l.from,l.to].sort().join('~');pairCount[k]=(pairCount[k]||0)+1;
+  });
+  gLinks.innerHTML=data.relations.map(l=>{
+    const a=charById(l.from),b=charById(l.to);
+    if(!a||!b||!vis.has(l.from)||!vis.has(l.to))return'';
+    const k=[l.from,l.to].sort().join('~');
+    const i=seen[k]=(seen[k]||0);seen[k]++;
+    const count=pairCount[k];
+    const dx=b.x-a.x,dy=b.y-a.y,len=Math.hypot(dx,dy)||1,ux=dx/len,uy=dy/len;
+    const sx=a.x+ux*(radiusOf(a)+1),sy=a.y+uy*(radiusOf(a)+1);
+    const ex=b.x-ux*(radiusOf(b)+1),ey=b.y-uy*(radiusOf(b)+1);
+    const base=count===1?(hash01(l.id+'s')<.5?-1:1)*16:(i-(count-1)/2)*38;
+    const off=base+(hash01(l.id)-.5)*11;
+    const t=.42+hash01(l.id+'t')*.16;
+    const bx=sx+(ex-sx)*t,by=sy+(ey-sy)*t;
+    const cx=bx-uy*off,cy=by+ux*off;
+    const lx=.25*sx+.5*cx+.25*ex,ly=.25*sy+.5*cy+.25*ey;
+    const d=`M ${sx.toFixed(1)} ${sy.toFixed(1)} Q ${cx.toFixed(1)} ${cy.toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}`;
+    return`<path class="link" data-id="${l.id}" d="${d}" fill="none" stroke="${esc(l.color||'#b7a99a')}"
+      style="marker-end:${l.dir==='back'||l.dir==='none'?'none':'url(#arrow)'};marker-start:${l.dir==='back'?'url(#arrow)':'none'}"></path>
+      ${l.type?`<text class="link-label" data-id="${l.id}" x="${lx.toFixed(1)}" y="${(ly-5).toFixed(1)}">${esc(l.type)}</text>`:''}`;
+  }).join('');
+  gNodes.innerHTML=data.characters.map(n=>{
+    if(!vis.has(n.id))return'';
+    const name=n.name||'?',len=Array.from(name).length;
+    const r=radiusOf(n),c=esc(colorOf(n));
+    const fs=len<=3?12:len<=5?11:10;
+    const pill=len>4,w=pill?len*fs+16:0;
+    const ghost=(n.status==='noContact'||n.status==='farewell');
+    const shape=pill
+      ?`<rect class="halo" x="${-w/2-6}" y="${-r-6}" width="${w+12}" height="${2*r+12}" rx="${r+6}" stroke="${c}"></rect>
+        <rect class="body" x="${-w/2}" y="${-r}" width="${w}" height="${2*r}" rx="${r}" fill="${c}"></rect>`
+      :`<circle class="halo" r="${r+6}" stroke="${c}"></circle><circle class="body" r="${r}" fill="${c}"></circle>`;
+    const badge=ghost?`<text class="badge" y="${r+13}" style="fill:#9b8b7a;font-size:9px">${n.status==='farewell'?'✕ 已经再见':'◌ 不再往来'}</text>`:'';
+    return`<g class="node ${ghost?'ghost':''}" data-id="${n.id}" transform="translate(${n.x},${n.y})">${shape}<text y="1" style="font-size:${fs}px">${esc(name)}</text>${badge}</g>`;
+  }).join('');
+  applyTransform();updateHighlight();
+  $('emptyTip').style.display=data.characters.length?'none':'';
+}
+function applyTransform(){viewport.setAttribute('transform',`translate(${transform.x},${transform.y}) scale(${transform.k})`)}
+function updateHighlight(){
+  const focus=hovered||selected;let near=null;
+  if(focus){near=new Set([focus.id]);
+    if(focus.kind==='node')data.relations.forEach(l=>{
+      if(l.from===focus.id)near.add(l.to);if(l.to===focus.id)near.add(l.from);});}
+  gNodes.querySelectorAll('.node').forEach(el=>{
+    el.classList.toggle('dim',!!(near&&!near.has(el.dataset.id)));
+    el.classList.toggle('selected',!!(selected&&selected.kind==='node'&&selected.id===el.dataset.id));});
+  gLinks.querySelectorAll('.link,.link-label').forEach(el=>{
+    const l=data.relations.find(x=>x.id===el.dataset.id);
+    el.classList.toggle('dim',!!(focus&&!(focus.kind==='link'?focus.id===l.id:(l.from===focus.id||l.to===focus.id))));});
+}
+
+/* 力导向 */
+function ensurePositions(){
+  const cx=W/2||300,cy=H/2||400;
+  data.characters.forEach((n,i)=>{
+    if(typeof n.x!=='number'||typeof n.y!=='number'){
+      const ang=i*2.399963,rad=60+Math.sqrt(i)*45;
+      n.x=cx+Math.cos(ang)*rad;n.y=cy+Math.sin(ang)*rad;}
+    n.vx=n.vx||0;n.vy=n.vy||0;});
+}
+function tick(){
+  const ns=data.characters,ls=data.relations;
+  if(tab==='graph'&&alpha>0.005&&ns.length){
+    const cx=W/2,cy=H/2;
+    for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){
+      const a=ns[i],b=ns[j];
+      let dx=b.x-a.x,dy=b.y-a.y,d2=dx*dx+dy*dy;
+      if(d2<1){dx=Math.random()-.5;dy=Math.random()-.5;d2=1;}
+      const d=Math.sqrt(d2),f=9000/d2*alpha,fx=dx/d*f,fy=dy/d*f;
+      a.vx-=fx;a.vy-=fy;b.vx+=fx;b.vy+=fy;
+      const minD=radiusOf(a)+radiusOf(b)+16;
+      if(d<minD){const push=(minD-d)*.08,ux=dx/d,uy=dy/d;a.vx-=ux*push;a.vy-=uy*push;b.vx+=ux*push;b.vy+=uy*push;}
+    }
+    ls.forEach(l=>{
+      const a=charById(l.from),b=charById(l.to);if(!a||!b)return;
+      const dx=b.x-a.x,dy=b.y-a.y,d=Math.max(Math.sqrt(dx*dx+dy*dy),1);
+      const f=(d-165)*.012*alpha;a.vx+=dx/d*f;a.vy+=dy/d*f;b.vx-=dx/d*f;b.vy-=dy/d*f;});
+    ns.forEach(n=>{if(n.fixed)return;
+      n.vx+=(cx-n.x)*.0016*alpha;n.vy+=(cy-n.y)*.0016*alpha;
+      n.vx*=.84;n.vy*=.84;n.x+=n.vx;n.y+=n.vy;});
+    alpha*=.985;
+  }
+  if(tab==='graph')render();
+  requestAnimationFrame(tick);
+}
+
+/* 图谱交互 */
+let drag=null,pan=null,downPt=null,moved=false;
+function toGraph(e){const r=svg.getBoundingClientRect();return{x:(e.clientX-r.left-transform.x)/transform.k,y:(e.clientY-r.top-transform.y)/transform.k}}
+svg.addEventListener('pointerdown',e=>{
+  if(e.button!==0)return;
+  downPt={x:e.clientX,y:e.clientY};moved=false;
+  const nodeEl=e.target.closest('.node');
+  if(nodeEl){const n=charById(nodeEl.dataset.id);const p=toGraph(e);
+    drag={node:n,dx:n.x-p.x,dy:n.y-p.y};n.fixed=true;svg.setPointerCapture(e.pointerId);return;}
+  pan={x:e.clientX,y:e.clientY,ox:transform.x,oy:transform.y};
+  svg.classList.add('panning');svg.setPointerCapture(e.pointerId);
+});
+svg.addEventListener('pointermove',e=>{
+  if(downPt&&(Math.abs(e.clientX-downPt.x)>3||Math.abs(e.clientY-downPt.y)>3))moved=true;
+  if(drag){const p=toGraph(e);drag.node.x=p.x+drag.dx;drag.node.y=p.y+drag.dy;alpha=Math.max(alpha,.25);}
+  else if(pan){transform.x=pan.ox+(e.clientX-pan.x);transform.y=pan.oy+(e.clientY-pan.y);applyTransform();}
+  else{
+    const el=e.target.closest('.node,.link');
+    const h=el?{kind:el.classList.contains('node')?'node':'link',id:el.dataset.id}:null;
+    if((!h&&hovered)||(h&&(!hovered||h.id!==hovered.id||h.kind!==hovered.kind))){hovered=h;updateHighlight();}
+  }
+});
+function endPointer(e){
+  if(drag){drag.node.fixed=false;drag.node.vx=0;drag.node.vy=0;drag=null;reheat();}
+  if(pan){pan=null;svg.classList.remove('panning');}
+  if(!moved&&downPt){
+    const el=document.elementFromPoint(e.clientX,e.clientY);
+    const hit=el&&el.closest('.node');
+    if(hit)openPerson(hit.dataset.id);
+    else{selected=null;updateHighlight();}
+  }
+  downPt=null;
+}
+svg.addEventListener('pointerup',endPointer);
+svg.addEventListener('pointercancel',endPointer);
+svg.addEventListener('wheel',e=>{
+  e.preventDefault();
+  const r=svg.getBoundingClientRect(),mx=e.clientX-r.left,my=e.clientY-r.top;
+  const f=e.deltaY<0?1.1:1/1.1,k=Math.max(.2,Math.min(3,transform.k*f));
+  transform.x=mx-(mx-transform.x)*(k/transform.k);transform.y=my-(my-transform.y)*(k/transform.k);
+  transform.k=k;applyTransform();
+},{passive:false});
+$('btnZoomIn').onclick=()=>zoomCenter(1.2);
+$('btnZoomOut').onclick=()=>zoomCenter(1/1.2);
+function zoomCenter(f){
+  const k=Math.max(.2,Math.min(3,transform.k*f));
+  transform.x=W/2-(W/2-transform.x)*(k/transform.k);transform.y=H/2-(H/2-transform.y)*(k/transform.k);
+  transform.k=k;applyTransform();
+}
+$('btnFit').onclick=fitView;
+function fitView(){
+  const vis=visibleNodes();if(!vis.length)return;
+  let minx=1/0,miny=1/0,maxx=-1/0,maxy=-1/0;
+  vis.forEach(n=>{const r=radiusOf(n)+14;minx=Math.min(minx,n.x-r);maxx=Math.max(maxx,n.x+r);miny=Math.min(miny,n.y-r);maxy=Math.max(maxy,n.y+r);});
+  const k=Math.max(.2,Math.min(1.6,Math.min(W/(maxx-minx),H/(maxy-miny))*.85));
+  transform.k=k;transform.x=W/2-(minx+maxx)/2*k;transform.y=H/2-(miny+maxy)/2*k;applyTransform();
+}
+
+/* ================= 时间线 ================= */
+function allRecords(){
+  return data.records.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+}
+function renderTimeline(){
+  $('tlFilters').innerHTML=[['all','全部'],...Object.entries(REC_TYPES).map(([k,v])=>[k,v.ic+' '+v.name])]
+    .map(([k,t])=>`<button class="chip ${tlFilter===k?'on':''}" data-f="${k}">${t}</button>`).join('');
+  const list=allRecords().filter(r=>tlFilter==='all'||r.type===tlFilter);
+  $('timelineList').innerHTML=list.length?list.map(r=>{
+    const t=REC_TYPES[r.type];const names=(r.charIds||[]).map(id=>charById(id)?.name).filter(Boolean).join(' · ');
+    let body='';
+    if(r.type==='money'){
+      const from=charById(r.from)?.name||'?',to=charById(r.to)?.name||'?';
+      body=`<div class="rec-head"><span class="rec-icon">💰</span><span class="rec-title">${esc(from)} → ${esc(to)}</span>
+        <span class="spacer"></span><span class="rec-amount ${r.dir==='in'?'amount-in':'amount-out'}">¥${esc(r.amount)}</span></div>
+        ${r.note?`<div class="rec-note">${esc(r.note)}</div>`:''}`;
+    }else if(r.type==='dialogue'){
+      body=`<div class="rec-head"><span class="rec-icon">💬</span><span class="rec-title">${esc(r.title||'对话')}</span>
+        <span class="spacer"></span><span class="rec-people">${esc(names)}</span></div>
+        ${esc(r.text).split('\n').filter(Boolean).map(line=>{
+          const m=line.match(/^([^：:]{1,12})[：:](.*)$/);
+          return m?`<div class="bubble"><span class="who">${esc(m[1])}</span>${esc(m[2])}</div>`:`<div class="bubble">${esc(line)}</div>`;
+        }).join('')}`;
+    }else if(r.type==='plan'){
+      body=`<div class="rec-head"><span class="rec-icon">${r.done?'✅':'📌'}</span>
+        <span class="rec-title" style="${r.done?'text-decoration:line-through;color:var(--muted)':''}">${esc(r.title)}</span>
+        <span class="spacer"></span><button class="linklike" data-done="${r.id}">${r.done?'标记未完成':'标记完成'}</button></div>
+        ${names?`<div class="rec-people">${esc(names)}</div>`:''}
+        ${r.note?`<div class="rec-note">${esc(r.note)}</div>`:''}`;
+    }else if(r.type==='gift'){
+      const from=charById(r.from)?.name||'?',to=charById(r.to)?.name||'?';
+      body=`<div class="rec-head"><span class="rec-icon">🎁</span><span class="rec-title">${esc(r.name||'礼物')}</span>
+        <span class="spacer"></span><span class="rec-people">${esc(from)} → ${esc(to)}</span></div>
+        ${r.note?`<div class="rec-note">${esc(r.note)}</div>`:''}`;
+    }else if(r.type==='item'){
+      body=`<div class="rec-head"><span class="rec-icon">📦</span><span class="rec-title">${esc(r.name||'物品')}</span>
+        <span class="spacer"></span><span class="rec-people">${esc(charById(r.owner)?.name||'')}</span></div>
+        ${r.note?`<div class="rec-note">${esc(r.note)}</div>`:''}`;
+    }else{ // thought
+      body=`<div class="rec-head"><span class="rec-icon">💡</span><span class="rec-title">${esc(charById(r.about)?.name?'关于 '+charById(r.about).name:'想法')}</span></div>
+        <div class="rec-text">${esc(r.text)}</div>`;
+    }
+    return`<div class="tl-item">
+      <div class="tl-left"><div class="d">${fmtDate(r.date).split('月')[0]}月</div><div class="m">${fmtDate(r.date).split('月')[1]||''}</div></div>
+      <div class="tl-dotcol"><div class="tl-dot" style="background:${t.color}"></div><div class="tl-line"></div></div>
+      <div class="tl-body"><div class="rec-card">${body}
+        <div style="text-align:right"><button class="del-rec" data-delrec="${r.id}">删除</button></div>
+      </div></div></div>`;
+  }).join(''):'<div class="hint">还没有记录<br>点右下角 ＋ 添加一笔</div>';
+}
+$('tlFilters').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){tlFilter=b.dataset.f;renderTimeline();}});
+$('timelineList').addEventListener('click',e=>{
+  const del=e.target.closest('[data-delrec]');
+  if(del){data.records=data.records.filter(r=>r.id!==del.dataset.delrec);save();renderAll();toast('已删除');return;}
+  const dn=e.target.closest('[data-done]');
+  if(dn){const r=data.records.find(x=>x.id===dn.dataset.done);if(r){r.done=!r.done;save();renderTimeline();}}
+});
+
+/* ================= 人物页 ================= */
+function renderPeople(){
+  const total=data.characters.length;
+  const noC=data.characters.filter(n=>n.status==='noContact').length;
+  const far=data.characters.filter(n=>n.status==='farewell').length;
+  $('peopleStats').innerHTML=`
+    <div class="stat-box"><div class="v">${total}</div><div class="k">人物</div></div>
+    <div class="stat-box"><div class="v">${total-noC-far}</div><div class="k">在往来</div></div>
+    <div class="stat-box"><div class="v">${noC}</div><div class="k">不再往来</div></div>
+    <div class="stat-box"><div class="v">${far}</div><div class="k">已经再见</div></div>`;
+  $('ppFilters').innerHTML=[['all','全部'],['active','在往来'],['noContact','不再往来'],['farewell','已经再见']]
+    .map(([k,t])=>`<button class="chip ${ppFilter===k?'on':''}" data-f="${k}">${t}</button>`).join('');
+  const list=data.characters.filter(n=>ppFilter==='all'||(n.status||'active')===ppFilter);
+  $('peopleList').innerHTML=list.length?list.map(n=>{
+    const st=STATUS[n.status||'active'];
+    const rels=data.relations.filter(l=>l.from===n.id||l.to===n.id).length;
+    return`<div class="person-row" data-id="${n.id}">
+      <div class="avatar" style="background:${colorOf(n)}">${esc(initials(n.name))}</div>
+      <div class="info"><div class="name">${esc(n.name)}${(n.status||'active')!=='active'?`<span class="tag ${st.c}">${st.t}</span>`:''}</div>
+      <div class="sub">${esc([n.role,n.location].filter(Boolean).join(' · ')||'—')} · ${rels} 段关系</div></div>
+      <span class="tag gray">›</span></div>`;
+  }).join(''):'<div class="hint" style="padding:24px">还没有人物</div>';
+}
+$('ppFilters').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){ppFilter=b.dataset.f;renderPeople();}});
+$('peopleList').addEventListener('click',e=>{const r=e.target.closest('.person-row');if(r)openPerson(r.dataset.id);});
+
+/* ================= 人物详情 ================= */
+function openPerson(id){
+  personId=id;setTab('person');
+}
+function renderPerson(){
+  const n=charById(personId);
+  if(!n){$('personBody').innerHTML='<div class="hint">人物不存在</div>';return;}
+  const st=STATUS[n.status||'active'];
+  const recs=data.records.filter(r=>(r.charIds||[]).includes(n.id)||(r.from===n.id)||(r.to===n.id)||(r.owner===n.id)||(r.about===n.id));
+  const moneyIn=recs.filter(r=>r.type==='money'&&r.to===n.id).reduce((s,r)=>s+(Number(r.amount)||0),0);
+  const moneyOut=recs.filter(r=>r.type==='money'&&r.from===n.id).reduce((s,r)=>s+(Number(r.amount)||0),0);
+  const rels=data.relations.filter(l=>l.from===n.id||l.to===n.id);
+  const skills=(n.skills||[]).filter(Boolean);
+  $('personBody').innerHTML=`
+    <div class="card" style="text-align:center;padding:24px">
+      <div class="avatar" style="width:64px;height:64px;border-radius:20px;margin:0 auto 12px;background:${colorOf(n)};font-size:24px">${esc(initials(n.name))}</div>
+      <div style="font-size:19px;font-weight:700">${esc(n.name)}</div>
+      <div style="color:var(--muted);font-size:13px;margin-top:4px">${esc(n.role||'')}</div>
+      <div style="margin-top:10px"><span class="tag ${st.c}" style="font-size:12px;padding:4px 14px">${st.t}</span></div>
+      <div style="display:flex;gap:8px;justify-content:center;margin-top:14px;flex-wrap:wrap">
+        <button class="btn" id="pEdit">编辑</button>
+        ${n.status!=='noContact'?'<button class="btn" id="pNoC">不再往来</button>':''}
+        ${n.status!=='farewell'?'<button class="btn" id="pFare">已经再见</button>':''}
+        ${(n.status||'active')!=='active'?'<button class="btn" id="pBack">恢复在往来</button>':''}
+      </div>
+    </div>
+    <div class="card">
+      <h2 class="sec">📍 位置</h2>
+      <div style="font-size:14px">${esc(n.location||'未记录')}</div>
+    </div>
+    <div class="card">
+      <h2 class="sec">✨ 技能 <span class="n">${skills.length}</span><span class="spacer"></span><button class="linklike" id="pAddSkill">＋</button></h2>
+      <div>${skills.length?skills.map(s=>`<span class="skill-tag" data-skill="${esc(s)}">${esc(s)} <b style="cursor:pointer" data-delskill="${esc(s)}">×</b></span>`).join(''):'<span style="color:var(--muted);font-size:13px">还没有记录技能</span>'}</div>
+    </div>
+    <div class="stat-row">
+      <div class="stat-box"><div class="v" style="color:var(--green)">¥${moneyIn}</div><div class="k">收自 TA</div></div>
+      <div class="stat-box"><div class="v" style="color:var(--brand)">¥${moneyOut}</div><div class="k">给 TA</div></div>
+      <div class="stat-box"><div class="v">${recs.length}</div><div class="k">记录</div></div>
+    </div>
+    <div class="card">
+      <h2 class="sec">🌿 关系 <span class="n">${rels.length}</span></h2>
+      ${rels.length?rels.map(l=>{const o=charById(l.from===n.id?l.to:l.from);
+        return`<div class="person-row" data-rel="${o?o.id:''}"><div class="avatar" style="width:36px;height:36px;border-radius:11px;font-size:13px;background:${o?colorOf(o):'#ccc'}">${esc(o?initials(o.name):'?')}</div>
+        <div class="info"><div class="name" style="font-size:14px">${esc(o?o.name:'?')}</div><div class="sub">${esc(l.type||'关联')}</div></div></div>`;}).join(''):'<span style="color:var(--muted);font-size:13px">还没有关系</span>'}
+    </div>
+    <div class="card">
+      <h2 class="sec">🕰 相关记录 <span class="n">${recs.length}</span></h2>
+      ${recs.length?recs.slice(0,20).map(r=>{
+        const t=REC_TYPES[r.type];
+        return`<div class="person-row" data-gotorec="1"><div class="avatar" style="width:34px;height:34px;border-radius:11px;font-size:15px;background:${t.color}22;color:${t.color}">${t.ic}</div>
+        <div class="info"><div class="name" style="font-size:13.5px">${esc(r.title||r.name||r.text||'记录').slice(0,30)}</div><div class="sub">${t.name} · ${fmtDate(r.date)}</div></div></div>`;}).join(''):'<span style="color:var(--muted);font-size:13px">还没有记录</span>'}
+    </div>
+    <div class="card">
+      <h2 class="sec">📝 备注</h2>
+      <div style="font-size:13.5px;line-height:1.8;white-space:pre-wrap">${esc(n.note||'暂无')}</div>
+      <div style="margin-top:14px;text-align:right"><button class="btn danger" id="pDel">删除此人物</button></div>
+    </div>`;
+  $('pEdit').onclick=()=>addCharacter(n);
+  $('pAddSkill').onclick=()=>addSkill(n);
+  $('personBody').querySelectorAll('[data-delskill]').forEach(b=>b.onclick=()=>{
+    n.skills=n.skills.filter(s=>s!==b.dataset.delskill);save();renderPerson();renderAll();});
+  const no=$('pNoC');if(no)no.onclick=()=>{n.status='noContact';save();renderPerson();renderAll();toast('已标记不再往来');};
+  const fa=$('pFare');if(fa)fa.onclick=()=>{n.status='farewell';save();renderPerson();renderAll();toast('已标记已经再见');};
+  const bk=$('pBack');if(bk)bk.onclick=()=>{n.status='active';save();renderPerson();renderAll();toast('已恢复在往来');};
+  $('pDel').onclick=()=>{
+    if(!confirm('确定删除 '+n.name+' 及其所有关系和记录？'))return;
+    data.characters=data.characters.filter(x=>x.id!==n.id);
+    data.relations=data.relations.filter(l=>l.from!==n.id&&l.to!==n.id);
+    data.records=data.records.filter(r=>!(r.charIds||[]).includes(n.id)&&r.from!==n.id&&r.to!==n.id&&r.owner!==n.id&&r.about!==n.id);
+    personId=null;save();setTab('people');toast('已删除');
+  };
+}
+function addSkill(n){
+  openModal('添加技能',`<div class="field"><label>技能 / 特长</label><input id="mSkill" placeholder="如：剑术、易容、编程"></div>`,()=>{
+    const v=$('mSkill').value.trim();if(!v)return false;
+    n.skills=n.skills||[];if(!n.skills.includes(v))n.skills.push(v);
+    save();renderPerson();renderAll();
+  });
+  setTimeout(()=>$('mSkill').focus(),50);
+}
+
+/* ================= 物品库 ================= */
+function renderItems(){
+  const items=data.records.filter(r=>r.type==='item');
+  const groups={};
+  items.forEach(r=>{const o=r.owner||'无主';(groups[o]=groups[o]||[]).push(r);});
+  const keys=Object.keys(groups).sort((a,b)=>{
+    const na=data.characters.find(n=>n.id===a)?.name||a;
+    const nb=data.characters.find(n=>n.id===b)?.name||b;return na.localeCompare(nb);});
+  $('itemsList').innerHTML=items.length?keys.map(k=>{
+    const owner=data.characters.find(n=>n.id===k);
+    const label=owner?owner.name:(k==='无主'?'无主':'?');
+    return`<div class="card"><h2 class="sec">${owner?`<span class="avatar" style="width:26px;height:26px;border-radius:8px;font-size:11px;background:${colorOf(owner)};display:inline-grid">${esc(initials(owner.name))}</span>`:''} ${esc(label)} <span class="n">${groups[k].length} 件</span></h2>
+      ${groups[k].map(r=>`<div class="person-row"><div class="info"><div class="name" style="font-size:14px">📦 ${esc(r.name||'物品')}</div>
+      ${r.note?`<div class="sub">${esc(r.note)}</div>`:''}</div>
+      <span class="tag gray">${fmtDate(r.date)}</span>
+      <button class="del-rec" data-delrec="${r.id}">✕</button></div>`).join('')}</div>`;
+  }).join(''):'<div class="hint">物品库是空的<br>点右下角 ＋ → 物品，记录 TA 手里的东西</div>';
+}
+
+/* ================= 弹窗 ================= */
+let modalConfirm=null;
+function openModal(title,html,onOk){
+  $('modalTitle').textContent=title;$('modalBody').innerHTML=html;modalConfirm=onOk;
+  $('modalMask').classList.add('show');
+  const f=$('modalBody').querySelector('input,textarea');if(f)setTimeout(()=>f.focus(),50);
+}
+function closeModal(){$('modalMask').classList.remove('show');modalConfirm=null}
+$('modalCancel').onclick=closeModal;
+$('modalMask').addEventListener('click',e=>{if(e.target===$('modalMask'))closeModal()});
+$('modalOk').onclick=()=>{if(modalConfirm&&modalConfirm()!==false)closeModal()};
+
+/* FAB：选择要新增什么 */
+$('fab').onclick=()=>{
+  openModal('记一笔',`
+    <div class="typegrid">${Object.entries(REC_TYPES).map(([k,v])=>
+      `<button data-t="${k}"><span class="ic">${v.ic}</span>${v.name}</button>`).join('')}
+      <button data-t="char"><span class="ic">🫂</span>人物</button>
+      <button data-t="rel"><span class="ic">🌿</span>关系</button>
+    </div>`,()=>{});
+  $('modalBody').onclick=e=>{
+    const b=e.target.closest('[data-t]');if(!b)return;
+    closeModal();
+    ({money:addMoney,gift:addGift,dialogue:addDialogue,thought:addThought,plan:addPlan,item:addItem,char:()=>addCharacter(),rel:addRelation})[b.dataset.t]();
+  };
+};
+
+function pickChars(selectedIds,attr='charIds'){
+  return`<div class="field"><label>相关人物 *</label><div class="chiprow" data-pick="${attr}">
+    ${data.characters.map(n=>`<button class="pick ${selectedIds.includes(n.id)?'on':''}" data-id="${n.id}">${esc(n.name)}</button>`).join('')}
+  </div></div>`;
+}
+function bindPick(){
+  const row=$('modalBody').querySelector('[data-pick]');
+  if(row)row.onclick=e=>{const b=e.target.closest('.pick');if(b)b.classList.toggle('on');};
+}
+function pickedIds(){
+  return[...$('modalBody').querySelectorAll('[data-pick] .pick.on')].map(b=>b.dataset.id);
+}
+function dateField(v){
+  return`<div class="field"><label>日期</label><input type="date" id="mDate" value="${v||today()}"></div>`;
+}
+function noteField(ph){
+  return`<div class="field"><label>备注</label><textarea id="mNote" placeholder="${ph||''}"></textarea></div>`;
+}
+
+function addMoney(){
+  if(data.characters.length<2){toast('先添加两个人物');return;}
+  const opts=data.characters.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join('');
+  openModal('💰 金钱往来',`
+    <div class="field"><label>谁给的</label><select id="mFrom">${opts}</select></div>
+    <div class="field"><label>给了谁</label><select id="mTo">${opts}</select></div>
+    <div class="field"><label>金额 *</label><input type="number" id="mAmt" placeholder="0.00" inputmode="decimal"></div>
+    ${dateField()}${noteField('这笔钱的由来…')}`,()=>{
+    const from=$('mFrom').value,to=$('mTo').value,amt=Number($('mAmt').value);
+    if(from===to){toast('不能是自己给自己');return false;}
+    if(!amt||amt<=0){toast('金额不对');return false;}
+    data.records.push({id:uid(),type:'money',from,to,charIds:[from,to],amount:amt,date:$('mDate').value,note:$('mNote').value.trim()});
+    save();renderAll();toast('已记录');
+  });
+}
+function addGift(){
+  if(data.characters.length<2){toast('先添加两个人物');return;}
+  const opts=data.characters.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join('');
+  openModal('🎁 送礼物',`
+    <div class="field"><label>谁送的</label><select id="mFrom">${opts}</select></div>
+    <div class="field"><label>送给谁</label><select id="mTo">${opts}</select></div>
+    <div class="field"><label>礼物 *</label><input id="mName" placeholder="如：一把旧伞、一盒茶"></div>
+    ${dateField()}${noteField()}`,()=>{
+    const from=$('mFrom').value,to=$('mTo').value;
+    if(from===to){toast('不能送自己');return false;}
+    const name=$('mName').value.trim();if(!name){toast('礼物不能为空');return false;}
+    data.records.push({id:uid(),type:'gift',from,to,charIds:[from,to],name,date:$('mDate').value,note:$('mNote').value.trim()});
+    save();renderAll();toast('已记录');
+  });
+}
+function addDialogue(){
+  if(!data.characters.length){toast('先添加人物');return;}
+  openModal('💬 记录对话',`
+    ${pickChars([], 'p1')}
+    <div class="field"><label>对话内容（每行一条，格式：名字：台词）</label>
+    <textarea id="mText" style="min-height:110px" placeholder="林墨：昨晚你在哪？&#10;苏晚：报社，加班。"></textarea></div>
+    ${dateField()}${noteField()}`,()=>{
+    const ids=pickedIds();if(!ids.length){toast('选一下相关人物');return false;}
+    const text=$('mText').value.trim();if(!text){toast('对话内容不能为空');return false;}
+    data.records.push({id:uid(),type:'dialogue',charIds:ids,title:'对话',text,date:$('mDate').value,note:$('mNote').value.trim()});
+    save();renderAll();toast('已记录');
+  });
+  bindPick();
+}
+function addThought(){
+  if(!data.characters.length){toast('先添加人物');return;}
+  const opts='<option value="">不针对具体人物</option>'+data.characters.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join('');
+  openModal('💡 想法',`
+    <div class="field"><label>关于谁</label><select id="mAbout">${opts}</select></div>
+    <div class="field"><label>想法 *</label><textarea id="mText" placeholder="TA 最近好像有心事……"></textarea></div>
+    ${dateField()}`,()=>{
+    const text=$('mText').value.trim();if(!text){toast('想法不能为空');return false;}
+    const about=$('mAbout').value;
+    data.records.push({id:uid(),type:'thought',about:about||null,charIds:about?[about]:[],text,date:$('mDate').value});
+    save();renderAll();toast('已记录');
+  });
+}
+function addPlan(){
+  if(!data.characters.length){toast('先添加人物');return;}
+  openModal('📌 往来计划',`
+    ${pickChars([], 'p1')}
+    <div class="field"><label>计划做什么 *</label><input id="mTitle" placeholder="如：周六一起去旧书市"></div>
+    <div class="field"><label>约定日期</label><input type="date" id="mDate" value="${today()}"></div>
+    ${noteField()}`,()=>{
+    const ids=pickedIds();if(!ids.length){toast('选一下相关人物');return false;}
+    const title=$('mTitle').value.trim();if(!title){toast('计划不能为空');return false;}
+    data.records.push({id:uid(),type:'plan',charIds:ids,title,date:$('mDate').value,note:$('mNote').value.trim(),done:false});
+    save();renderAll();toast('计划已记下');
+  });
+  bindPick();
+}
+function addItem(){
+  if(!data.characters.length){toast('先添加人物');return;}
+  const opts='<option value="">无主</option>'+data.characters.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join('');
+  openModal('📦 物品入库',`
+    <div class="field"><label>在谁手里</label><select id="mOwner">${opts}</select></div>
+    <div class="field"><label>物品 *</label><input id="mName" placeholder="如：铜钥匙、家传玉佩"></div>
+    ${dateField()}${noteField('物品的来历、意义…')}`,()=>{
+    const name=$('mName').value.trim();if(!name){toast('物品名不能为空');return false;}
+    const owner=$('mOwner').value;
+    data.records.push({id:uid(),type:'item',owner:owner||null,charIds:owner?[owner]:[],name,date:$('mDate').value,note:$('mNote').value.trim()});
+    save();renderAll();toast('已入库');
+  });
+}
+
+/* 人物 & 关系 */
+function addCharacter(editN){
+  const n=editN||{};
+  const opts=PALETTE.map(c=>`<span class="color-chip ${c===(n.color||PALETTE[0])?'on':''}" data-c="${c}" style="background:${c}"></span>`).join('');
+  const st=n.status||'active';
+  openModal(editN?'编辑人物':'添加人物',`
+    <div class="field"><label>名字 *</label><input id="mName" value="${esc(n.name||'')}" placeholder="名字"></div>
+    <div class="field"><label>身份 / 描述</label><input id="mRole" value="${esc(n.role||'')}" placeholder="如：侦探、旧友、房东"></div>
+    <div class="field"><label>位置</label><input id="mLoc" value="${esc(n.location||'')}" placeholder="TA 常在哪，如：城南茶馆"></div>
+    <div class="field"><label>状态</label><div class="seg" id="mStatus">
+      ${Object.entries(STATUS).map(([k,v])=>`<button data-v="${k}" class="${st===k?'on':''}">${v.t}</button>`).join('')}
+    </div></div>
+    <div class="field"><label>颜色</label><div class="color-row" id="mColors">${opts}</div></div>
+    <div class="field"><label>备注</label><textarea id="mNote">${esc(n.note||'')}</textarea></div>`,()=>{
+    const name=$('mName').value.trim();if(!name){toast('名字不能为空');return false;}
+    if(editN){
+      n.name=name;n.role=$('mRole').value.trim();n.location=$('mLoc').value.trim();
+      n.status=$('mStatus').querySelector('.on')?.dataset.v||'active';
+      n.color=$('mColors').querySelector('.on')?.dataset.c||n.color;
+      n.note=$('mNote').value.trim();save();renderPerson();renderAll();toast('已保存');
+    }else{
+      const c={id:uid(),name,role:$('mRole').value.trim(),location:$('mLoc').value.trim(),
+        status:$('mStatus').querySelector('.on')?.dataset.v||'active',skills:[],
+        color:$('mColors').querySelector('.on')?.dataset.c||PALETTE[0],
+        note:$('mNote').value.trim(),
+        x:W/2+(Math.random()-.5)*120,y:H/2+(Math.random()-.5)*120,vx:0,vy:0};
+      data.characters.push(c);save();reheat();renderAll();toast('已添加 '+name);
+    }
+  });
+  $('mStatus').onclick=e=>{const b=e.target.closest('button');if(b){$('mStatus').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));}};
+  $('mColors').onclick=e=>{const c=e.target.closest('.color-chip');if(c){$('mColors').querySelectorAll('.color-chip').forEach(x=>x.classList.toggle('on',x===c));}};
+}
+function addRelation(){
+  if(data.characters.length<2){toast('至少需要两个人物');return;}
+  const opts=data.characters.map(n=>`<option value="${n.id}">${esc(n.name)}</option>`).join('');
+  openModal('🌿 关系',`
+    <div class="field"><label>谁</label><select id="mFrom">${opts}</select></div>
+    <div class="field"><label>和谁</label><select id="mTo">${opts}</select></div>
+    <div class="field"><label>关系</label><input id="mType" placeholder="如：父女、宿敌、师徒、债主"></div>
+    <div class="field"><label>方向</label><div class="seg" id="mDir">
+      <button data-v="none">双向</button><button data-v="forward" class="on">A → B</button><button data-v="back">A ← B</button>
+    </div></div>
+    ${noteField()}`,()=>{
+    const from=$('mFrom').value,to=$('mTo').value;
+    if(from===to){toast('不能和自己建立关系');return false;}
+    data.relations.push({id:uid(),from,to,type:$('mType').value.trim(),
+      dir:$('mDir').querySelector('.on')?.dataset.v||'forward',note:$('mNote').value.trim()});
+    save();reheat();renderAll();toast('已记录关系');
+  });
+  $('mDir').onclick=e=>{const b=e.target.closest('button');if(b){$('mDir').querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));}};
+}
+
+/* 导入导出示例 */
+$('btnExport').onclick=()=>{
+  const blob=new Blob([JSON.stringify(data,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='枝杈备份.json';a.click();URL.revokeObjectURL(a.href);toast('已导出');
+};
+$('btnImport').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const r=new FileReader();
+  r.onload=()=>{try{
+    const d=JSON.parse(r.result);
+    if(!Array.isArray(d.characters))throw 0;
+    d.records=d.records||[];d.relations=d.relations||[];
+    data=d;personId=null;ensurePositions();save();setTab('people');reheat();toast('导入成功');
+  }catch(err){toast('文件格式不对')}e.target.value=''};
+  r.readAsText(f);
+};
+$('btnExample').onclick=()=>{
+  if(data.characters.length&&!confirm('载入示例会覆盖当前数据，确定吗？'))return;
+  const names=[['林墨','私家侦探','','active'],['苏晚','报社记者','','active'],['陆沉','警探','','active'],
+    ['沈砚','古董商','城南古玩街','active'],['白薇','画廊主人','','active'],['顾长风','当铺老板','','noContact'],
+    ['阿七','线人','','active'],['林母','','','farewell']];
+  const chars=names.map((x,i)=>({id:uid(),name:x[0],role:x[1],location:x[2],status:x[3],skills:i===0?['观察','推理','易容']:[],locationNote:'',
+    note:'',color:PALETTE[i%PALETTE.length],vx:0,vy:0}));
+  const c=n=>chars.find(x=>x.name===n).id;
+  const rels=[['林墨','苏晚','搭档','forward'],['林墨','陆沉','合作','none'],['林墨','林母','母子','forward'],
+    ['苏晚','陆沉','旧识','none'],['林墨','沈砚','调查对象','forward'],['沈砚','白薇','恋人','none'],
+    ['沈砚','顾长风','交易','none'],['白薇','顾长风','敌对','none'],['阿七','顾长风','手下','forward'],
+    ['阿七','林墨','线人','forward'],['陆沉','顾长风','追捕','forward'],['苏晚','白薇','采访对象','forward']]
+    .map(r=>({id:uid(),from:c(r[0]),to:c(r[1]),type:r[2],dir:r[3],note:''}));
+  const recs=[
+    {id:uid(),type:'money',from:c('顾长风'),to:c('沈砚'),charIds:[c('顾长风'),c('沈砚')],amount:5000,date:'2026-11-20',note:'收购那只青瓷瓶的定金'},
+    {id:uid(),type:'money',from:c('林母'),to:c('林墨'),charIds:[c('林母'),c('林墨')],amount:300,date:'2026-10-05',note:'最后一个月的生活费'},
+    {id:uid(),type:'gift',from:c('白薇'),to:c('沈砚'),charIds:[c('白薇'),c('沈砚')],name:'手绘速写本',date:'2026-11-02',note:'第一页画的是他'},
+    {id:uid(),type:'dialogue',charIds:[c('林墨'),c('苏晚')],title:'对话',text:'林墨：昨晚你去过古玩街？\n苏晚：谁告诉你的？\n林墨：阿七什么都告诉我。',date:'2026-11-25',note:''},
+    {id:uid(),type:'thought',about:c('沈砚'),charIds:[c('沈砚')],text:'沈砚最近总在打听林母的事，有点不对劲。',date:'2026-11-28'},
+    {id:uid(),type:'plan',charIds:[c('林墨'),c('苏晚')],title:'周六去旧书市查林母的信',date:'2026-12-05',note:'',done:false},
+    {id:uid(),type:'item',owner:c('沈砚'),charIds:[c('沈砚')],name:'青瓷瓶',date:'2026-11-20',note:'从顾长风手里收的，来历不明'},
+    {id:uid(),type:'item',owner:c('林墨'),charIds:[c('林墨')],name:'母亲的怀表',date:'2026-10-05',note:'停在十点零七分'},
+  ];
+  data={characters:chars,relations:rels,records:recs};personId=null;
+  ensurePositions();save();setTab('graph');reheat();setTimeout(fitView,400);toast('示例已载入');
+};
+
+/* 总渲染 */
+function renderAll(){
+  renderGraphFilters();
+  if(tab==='timeline')renderTimeline();
+  if(tab==='people')renderPeople();
+  if(tab==='items')renderItems();
+  if(tab==='person')renderPerson();
+}
+
+ensurePositions();
+resize();
+setTab('graph');
+requestAnimationFrame(tick);
+if(data.characters.length)setTimeout(()=>{resize();fitView();},300);
+})();
+</script>
+</body>
+</html>
