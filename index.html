@@ -278,6 +278,7 @@ h2.sec .spacer{flex:1}
 
     <!-- 时间线 -->
     <div class="page" id="page-timeline"><div class="maxw">
+      <div class="filters" id="tlSortBar" style="margin-bottom:8px"></div>
       <div class="filters" id="tlFilters"></div>
       <div id="timelineList"></div>
     </div></div>
@@ -591,9 +592,20 @@ function fitView(){
 
 /* ================= 时间线 ================= */
 function allRecords(){
+  if(data.tlMode==='custom'){
+    // 自定义排序：按 ord 从大到小（前面 = 最新位置），缺 ord 的记录视为新增，排到最前
+    let mx=data.records.reduce((m,r)=>Math.max(m,r.ord||0),0);
+    let changed=false;
+    data.records.forEach(r=>{if(r.ord==null){mx++;r.ord=mx;changed=true;}});
+    if(changed)save();
+    return data.records.slice().sort((a,b)=>(b.ord||0)-(a.ord||0));
+  }
   return data.records.slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));
 }
 function renderTimeline(){
+  $('tlSortBar').innerHTML=`
+    <button class="chip ${data.tlMode!=='custom'?'on':''}" data-mode="date">🕐 按时间</button>
+    <button class="chip ${data.tlMode==='custom'?'on':''}" data-mode="custom">↕ 自定义排序</button>`;
   $('tlFilters').innerHTML=[['all','全部'],...Object.entries(REC_TYPES).map(([k,v])=>[k,v.ic+' '+v.name])]
     .map(([k,t])=>`<button class="chip ${tlFilter===k?'on':''}" data-f="${k}">${t}</button>`).join('');
   const list=allRecords().filter(r=>tlFilter==='all'||r.type===tlFilter);
@@ -642,14 +654,41 @@ function renderTimeline(){
         :`<div class="d">${fmtDate(r.date).split('月')[0]}月</div><div class="m">${fmtDate(r.date).split('月')[1]||''}</div>`}</div>
       <div class="tl-dotcol"><div class="tl-dot" style="background:${t.color}"></div><div class="tl-line"></div></div>
       <div class="tl-body"><div class="rec-card">${body}
-        <div style="text-align:right"><button class="del-rec" data-delrec="${r.id}">删除</button></div>
+        <div style="text-align:right">
+          ${data.tlMode==='custom'?`<button class="del-rec" data-move="up" data-id="${r.id}" title="上移">↑</button>
+          <button class="del-rec" data-move="down" data-id="${r.id}" title="下移">↓</button>`:''}
+          <button class="del-rec" data-delrec="${r.id}">删除</button>
+        </div>
       </div></div></div>`;
   }).join(''):'<div class="hint">还没有记录<br>点右下角 ＋ 添加一笔</div>';
 }
 $('tlFilters').addEventListener('click',e=>{const b=e.target.closest('.chip');if(b){tlFilter=b.dataset.f;renderTimeline();}});
+$('tlSortBar').addEventListener('click',e=>{
+  const b=e.target.closest('[data-mode]');if(!b)return;
+  if(b.dataset.mode==='custom'){
+    if(data.tlMode==='custom'){renderTimeline();return;}
+    // 锁定当前顺序：按现实日期排序结果赋予 ord
+    const list=data.records.slice().sort((a,c)=>(c.date||'').localeCompare(a.date||''));
+    list.forEach((r,i)=>r.ord=list.length-i);
+    data.tlMode='custom';save();renderTimeline();
+    toast('顺序已锁定，用 ↑↓ 调整位置');
+  }else{
+    if(data.tlMode!=='custom'){renderTimeline();return;}
+    data.tlMode='date';save();renderTimeline();
+    toast('已恢复按时间排列');
+  }
+});
 $('timelineList').addEventListener('click',e=>{
   const del=e.target.closest('[data-delrec]');
   if(del){data.records=data.records.filter(r=>r.id!==del.dataset.delrec);save();renderAll();toast('已删除');return;}
+  const mv=e.target.closest('[data-move]');
+  if(mv){
+    const list=allRecords();
+    const i=list.findIndex(r=>r.id===mv.dataset.id);
+    const j=i+(mv.dataset.move==='up'?-1:1);
+    if(i>=0&&j>=0&&j<list.length){const a=list[i],c=list[j];const t=a.ord;a.ord=c.ord;c.ord=t;save();renderTimeline();}
+    return;
+  }
   const dn=e.target.closest('[data-done]');
   if(dn){const r=data.records.find(x=>x.id===dn.dataset.done);if(r){r.done=!r.done;save();renderTimeline();}}
 });
