@@ -50,6 +50,13 @@ header{
   display:grid;place-items:center;font-size:15px;color:var(--muted);transition:.15s;
 }
 .iconbtn:hover{color:var(--brand)}
+/* 云同步状态小圆点 */
+#btnSync{position:relative}
+#btnSync::after{content:'';position:absolute;right:3px;top:3px;width:7px;height:7px;border-radius:50%;background:#c9c2b6;box-shadow:0 0 0 1.5px var(--card)}
+#btnSync[data-state="ok"]::after{background:#5aa469}
+#btnSync[data-state="syncing"]::after{background:#c9a04e}
+#btnSync[data-state="dirty"]::after{background:#c96f4a}
+#btnSync[data-state="fail"]::after{background:#c0392b}
 
 /* 页面容器 */
 .pages{flex:1;overflow:hidden;position:relative}
@@ -376,7 +383,8 @@ let selected=null, hovered=null, transform={x:0,y:0,k:1}, alpha=1;
 
 function emptyData(){return{characters:[],relations:[],records:[]}}
 function uid(){return Math.random().toString(36).slice(2,10)}
-function save(){try{curBook.data=data;localStorage.setItem(BOOKS_KEY,JSON.stringify(store))}catch(e){toast('本地保存失败')}scheduleSync()}
+function persist(){try{curBook.data=data;localStorage.setItem(BOOKS_KEY,JSON.stringify(store))}catch(e){toast('本地保存失败')}}
+function save(){store.updatedAt=Date.now();persist();scheduleSync()}
 function reheat(){alpha=1}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -853,6 +861,8 @@ $('itemsList').addEventListener('click',e=>{
 let modalConfirm=null;
 function openModal(title,html,onOk){
   $('modalTitle').textContent=title;$('modalBody').innerHTML=html;modalConfirm=onOk;
+  // 每次打开新弹窗都恢复默认的「保存」按钮（避免被上一个弹窗隐藏/改字后残留）
+  $('modalOk').textContent='保存';$('modalOk').style.display='';
   $('modalMask').classList.add('show');
   const f=$('modalBody').querySelector('input,textarea');if(f)setTimeout(()=>f.focus(),50);
 }
@@ -1103,7 +1113,7 @@ $('fileInput').onchange=e=>{
   const r=new FileReader();
   r.onload=()=>{try{
     const st=normStore(JSON.parse(r.result));
-    applyStore(st,true);setTab('people');toast('导入成功');
+    applyStore(st,true);save();setTab('people');toast('导入成功');
   }catch(err){toast('文件格式不对')}e.target.value=''};
   r.readAsText(f);
 };
@@ -1131,11 +1141,14 @@ $('btnWipe').onclick=()=>{
 const GIST_FILE='zhicha-data.json';
 function contentHashOf(d){
   const c=(d.characters||[]).map(n=>({id:n.id,name:n.name,role:n.role,location:n.location,locationNote:n.locationNote,status:n.status,skills:n.skills||[],note:n.note,color:n.color}));
-  return JSON.stringify({c:c,r:d.relations||[],rec:d.records||[]});
+  const h={c:c,r:d.relations||[],rec:d.records||[]};
+  // 默认（按时间）时保持与旧版完全一致的哈希，避免升级后各设备互相覆盖；自定义排序追加标记
+  if(d.tlMode==='custom')h.m='custom';
+  return JSON.stringify(h);
 }
 function contentHash(){return hashStore(store)}
-async function gh(method,url,body){
-  const r=await fetch(url,{method:method,headers:{'Authorization':'Bearer '+syncCfg.token,'Accept':'application/vnd.github+json'},body:body?JSON.stringify(body):undefined});
+async function gh(method,url,body,keepalive){
+  const r=await fetch(url,{method:method,headers:{'Authorization':'Bearer '+syncCfg.token,'Accept':'application/vnd.github+json'},body:body?JSON.stringify(body):undefined,keepalive:!!keepalive});
   if(!r.ok)throw new Error('HTTP '+r.status);
   return r.json();
 }
@@ -1143,11 +1156,11 @@ function normStore(d){
   if(d&&Array.isArray(d.books)&&d.books.length){
     d.books.forEach(function(b){b.data=b.data||emptyData();b.data.records=b.data.records||[];b.data.relations=b.data.relations||[];
       if(!Array.isArray(b.data.characters))throw new Error('bad data');});
-    return{activeId:d.activeId,books:d.books};
+    return{activeId:d.activeId,books:d.books,updatedAt:d.updatedAt||0};
   }
   if(d&&Array.isArray(d.characters)){
     d.records=d.records||[];d.relations=d.relations||[];
-    return{activeId:uid(),books:[{id:uid(),name:'我的图谱',data:d}]};
+    return{activeId:uid(),books:[{id:uid(),name:'我的图谱',data:d}],updatedAt:d.updatedAt||0};
   }
   throw new Error('bad data');
 }
@@ -1157,44 +1170,98 @@ function applyStore(st,fit){
   curBook=store.books.find(function(b){return b.id===store.activeId})||store.books[0];
   store.activeId=curBook.id;
   data=curBook.data;personId=null;selected=null;
-  ensurePositions();save();reheat();renderAll();
+  ensurePositions();persist();reheat();renderAll();
   if(fit)setTab('graph');
   setTimeout(fitView,300);
 }
-async function pushCloud(force){
+function setSyncState(s){
+  const b=$('btnSync');if(!b)return;
+  b.dataset.state=s;
+  b.title=s==='syncing'?'正在同步…':s==='fail'?'同步失败，点开查看':s==='dirty'?'有改动，即将自动上传':s==='ok'?'已同步到云端 ☁':'未开启云同步';
+  const el=$('syncStatus');if(el)el.textContent=syncStatusText();
+}
+let pushInFlight=null;
+function pushCloud(force,keepalive){
+  if(pushInFlight)return pushInFlight;   // 并发时复用同一次上传，避免重复创建备份
+  pushInFlight=doPushCloud(force,keepalive).finally(function(){pushInFlight=null});
+  return pushInFlight;
+}
+async function doPushCloud(force,keepalive){
   if(!syncCfg.token){toast('请先绑定 Token');return false;}
   if(!force&&contentHash()===syncCfg.lastHash)return true;
+  // 旧版本没有时间戳：首次上传时补一个，让另一台设备能判断出「云端这份较新」
+  if(!store.updatedAt){store.updatedAt=Date.now();persist();}
   const payload={description:'枝杈数据备份',public:false,files:{[GIST_FILE]:{content:JSON.stringify(store)}}};
+  setSyncState('syncing');
   try{
     const g=syncCfg.gistId
-      ?await gh('PATCH','https://api.github.com/gists/'+syncCfg.gistId,payload)
-      :await gh('POST','https://api.github.com/gists',payload);
+      ?await gh('PATCH','https://api.github.com/gists/'+syncCfg.gistId,payload,keepalive)
+      :await gh('POST','https://api.github.com/gists',payload,keepalive);
     syncCfg.gistId=g.id;syncCfg.lastHash=contentHash();syncCfg.lastPushAt=Date.now();storeSync();
+    setSyncState('ok');
     return true;
-  }catch(e){toast('云端上传失败：'+e.message);return false;}
+  }catch(e){toast('云端上传失败：'+e.message);setSyncState('fail');return false;}
 }
 async function pullCloud(silent){
   if(!syncCfg.token||!syncCfg.gistId){if(!silent)toast('还未绑定，或云端还没有备份');return false;}
+  setSyncState('syncing');
   try{
     const g=await gh('GET','https://api.github.com/gists/'+syncCfg.gistId);
     const f=g.files&&g.files[GIST_FILE];
-    if(!f){if(!silent)toast('云端暂无备份');return false;}
-    const st=normStore(JSON.parse(f.content));
-    applyStore(st,false);
+    if(!f){if(!silent)toast('云端暂无备份');setSyncState('ok');return false;}
+    applyStore(normStore(JSON.parse(f.content)),false);
     syncCfg.lastHash=contentHash();syncCfg.lastPullAt=Date.now();storeSync();
+    setSyncState('ok');
     if(!silent)toast('已拉取云端数据 ☁');
     return true;
-  }catch(e){if(!silent)toast('拉取失败：'+e.message);return false;}
+  }catch(e){if(!silent)toast('拉取失败：'+e.message);setSyncState('fail');return false;}
 }
-let syncTimer=null;
+/* 智能双向同步：base=上次同步的内容，local=本机，remote=云端 */
+let syncTimer=null,syncing=false,pushing=false,lastCheck=0;
+async function syncNow(silent){
+  if(!syncCfg.token||syncing)return;
+  syncing=true;setSyncState('syncing');
+  try{
+    if(!syncCfg.gistId){await pushCloud(true);}   // 首次：创建云端备份
+    else{
+      const g=await gh('GET','https://api.github.com/gists/'+syncCfg.gistId);
+      const f=g.files&&g.files[GIST_FILE];
+      if(!f){await pushCloud(true);}
+      else{
+        const remote=normStore(JSON.parse(f.content));
+        const rh=hashStore(remote),lh=contentHash(),base=syncCfg.lastHash;
+        if(rh===lh){syncCfg.lastHash=lh;storeSync();setSyncState('ok');}
+        else if(base&&rh===base){await pushCloud(true);}       // 只有本机改了 → 上传
+        else if(base&&lh===base){                              // 只有云端改了 → 拉取
+          await pullCloud(true);toast('已自动同步云端最新数据 ☁');
+        }else{                                                  // 两端都改了 / 首次 → 谁更晚听谁的
+          const rt=remote.updatedAt||0,lt=store.updatedAt||0;
+          if(rt>lt){await pullCloud(true);toast('云端版本更新，已同步 ☁');}
+          else if(lh!==syncCfg.lastHash){await pushCloud(true);}
+          else{await pullCloud(true);toast('已自动同步云端最新数据 ☁');}
+        }
+      }
+    }
+  }catch(e){if(!silent)toast('同步失败：'+e.message);setSyncState('fail');}
+  finally{syncing=false;lastCheck=Date.now();setSyncState(contentHash()===syncCfg.lastHash?'ok':'dirty');}
+}
 function scheduleSync(){
   if(!syncCfg.token)return;
+  setSyncState('dirty');
   clearTimeout(syncTimer);
-  syncTimer=setTimeout(function(){if(contentHash()!==syncCfg.lastHash)pushCloud(false)},6000);
+  syncTimer=setTimeout(function(){if(contentHash()!==syncCfg.lastHash)pushCloud(false)},1500);
+}
+function flushSync(){
+  // 切到后台 / 关闭页面前立刻上传，避免定时器来不及执行导致改动丢失
+  if(!syncCfg.token||pushing)return;
+  clearTimeout(syncTimer);
+  if(contentHash()!==syncCfg.lastHash){pushing=true;pushCloud(false,true).finally(function(){pushing=false});}
 }
 function syncStatusText(){
   if(!syncCfg.token)return'未绑定 · 数据目前只保存在本机浏览器';
-  return'已绑定 ✓'+(syncCfg.gistId?'':' · 首次上传时自动创建云端备份')
+  const st=$('btnSync')&&$('btnSync').dataset.state;
+  const stateTxt=st==='syncing'?' · 正在同步…':st==='fail'?' · ⚠ 上次同步失败':st==='dirty'?' · 有改动待上传':st==='ok'?' · 已同步 ✓':'';
+  return'已绑定 ✓'+stateTxt+(syncCfg.gistId?'':' · 首次同步时自动创建云端备份')
     +(syncCfg.lastPushAt?' · 上次上传 '+new Date(syncCfg.lastPushAt).toLocaleString('zh-CN'):'')
     +(syncCfg.lastPullAt?' · 上次拉取 '+new Date(syncCfg.lastPullAt).toLocaleString('zh-CN'):'');
 }
@@ -1203,18 +1270,26 @@ $('btnSync').onclick=function(){
     <div class="field"><label>GitHub Token（只存本机浏览器，相当于云备份钥匙）</label>
       <input id="syncToken" type="password" placeholder="${syncCfg.token?'已绑定，重新粘贴可更换':'粘贴 ghp_ 开头的 Token'}"></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+      <button class="btn primary" id="syncNowBtn">🔄 立即同步</button>
       <button class="btn" id="syncBind">绑定</button>
-      <button class="btn" id="syncPush">⬆ 上传云端</button>
-      <button class="btn" id="syncPull">⬇ 拉取云端</button>
+      <button class="btn" id="syncPush">⬆ 用本机覆盖云端</button>
+      <button class="btn" id="syncPull">⬇ 用云端覆盖本机</button>
       <button class="btn" id="syncUnbind">解除绑定</button>
     </div>
     <div id="syncStatus" style="font-size:12.5px;color:var(--muted);line-height:1.9"></div>
     <div style="font-size:12.5px;color:var(--muted);line-height:1.9;margin-top:10px;border-top:1px solid #e8e0d4;padding-top:10px">
       还没有 Token？<a href="https://github.com/settings/tokens/new?scopes=gist&description=zhicha-sync" target="_blank" rel="noopener" style="color:var(--brand);text-decoration:underline">点这里一键创建</a>（用你的 GitHub 登录 → 拉到页面底部点 Generate token → 复制以 ghp_ 开头的一串 → 回来粘贴绑定）。<br>
-      绑定后：本机改动自动上传云端；换设备打开时若云端有新数据会自动拉取。手机电脑同步，完全免费。
+      绑定后全自动：改动 1.5 秒内上传 · 切到后台/关闭前立即上传 · 重新打开或切回页面、每 45 秒自动检查云端。右上角 ☁ 按钮上的小圆点表示状态（绿=已同步，橙=待上传，红=失败）。手机和电脑用同一个 Token 即可，完全免费。
     </div>`,function(){});
   $('modalOk').style.display='none';
   $('syncStatus').textContent=syncStatusText();
+  $('syncNowBtn').onclick=async function(){
+    if(!syncCfg.token){toast('请先绑定 Token');return;}
+    $('syncNowBtn').textContent='同步中…';$('syncNowBtn').disabled=true;
+    await syncNow(false);
+    $('syncNowBtn').textContent='🔄 立即同步';$('syncNowBtn').disabled=false;
+    const el=$('syncStatus');if(el)el.textContent=syncStatusText();
+  };
   $('syncBind').onclick=async function(){
     const t=$('syncToken').value.trim();
     if(!t){toast('请先粘贴 Token');return;}
@@ -1224,48 +1299,55 @@ $('btnSync').onclick=function(){
       const g=list.find(function(x){return x.files&&x.files[GIST_FILE]});
       if(g){
         syncCfg.gistId=g.id;storeSync();
-        if(!data.characters.length&&!data.relations.length&&!data.records.length){
-          applyStore(normStore(JSON.parse(g.files[GIST_FILE].content)),true);
-          toast('绑定成功，已拉取云端数据 ☁');closeModal();return;
+        const hasLocal=store.books.some(function(b){const d=b.data||{};return (d.characters||[]).length||(d.relations||[]).length||(d.records||[]).length;});
+        if(!hasLocal||confirm('检测到云端已有备份。\n用云端数据替换本机内容吗？\n（换设备同步请点「确定」；想保留本机内容请点「取消」，将用本机覆盖云端）')){
+          await pullCloud(true);toast('绑定成功，已接入云端备份 ☁');
+        }else{
+          await pushCloud(true);toast('绑定成功，已用本机数据更新云端 ☁');
         }
-      }else storeSync();
-      toast('绑定成功');
-      $('syncStatus').textContent=syncStatusText();
-    }catch(e){toast('Token 无效或网络错误（'+e.message+'）');syncCfg.token='';}
+      }else{
+        syncCfg.gistId='';storeSync();
+        await pushCloud(true);toast('绑定成功，已创建云端备份 ☁');
+      }
+      const el=$('syncStatus');if(el)el.textContent=syncStatusText();
+    }catch(e){toast('Token 无效或网络错误（'+e.message+'）');syncCfg.token='';storeSync();}
     $('syncBind').textContent='绑定';$('syncBind').disabled=false;
   };
   $('syncPush').onclick=async function(){
+    if(!confirm('用本机数据覆盖云端吗？\n（另一台设备上的改动会被覆盖）'))return;
     $('syncPush').textContent='上传中…';
     const ok=await pushCloud(true);
-    $('syncPush').textContent='⬆ 上传云端';
-    if(ok){$('syncStatus').textContent=syncStatusText();toast('已上传到云端 ☁');}
+    $('syncPush').textContent='⬆ 用本机覆盖云端';
+    if(ok){const el=$('syncStatus');if(el)el.textContent=syncStatusText();toast('已上传到云端 ☁');}
   };
   $('syncPull').onclick=async function(){
-    if(data.characters.length&&!(syncCfg.lastHash&&contentHash()===syncCfg.lastHash)&&!confirm('本机有未上传的改动，拉取会用云端数据覆盖本机，确定吗？'))return;
+    if(!confirm('用云端数据覆盖本机吗？\n（本机尚未上传的改动会丢失）'))return;
     $('syncPull').textContent='拉取中…';
     const ok=await pullCloud(false);
-    $('syncPull').textContent='⬇ 拉取云端';
-    if(ok){$('syncStatus').textContent=syncStatusText();closeModal();}
+    $('syncPull').textContent='⬇ 用云端覆盖本机';
+    if(ok){const el=$('syncStatus');if(el)el.textContent=syncStatusText();}
   };
   $('syncUnbind').onclick=function(){
-    syncCfg={};storeSync();$('syncStatus').textContent=syncStatusText();toast('已解除绑定');
+    syncCfg={};storeSync();setSyncState('off');toast('已解除绑定');
   };
 };
-/* 启动时检查云端是否有新数据，有则自动拉取 */
+/* ===== 自动同步触发点：启动 / 切回前台 / 定时轮询 ===== */
 (function(){
-  if(!syncCfg.token||!syncCfg.gistId)return;
-  setTimeout(async function(){
-    try{
-      const g=await gh('GET','https://api.github.com/gists/'+syncCfg.gistId);
-      const f=g.files&&g.files[GIST_FILE];if(!f)return;
-      const rh=hashStore(normStore(JSON.parse(f.content))),lh=contentHash();
-      if(rh===lh){syncCfg.lastHash=lh;storeSync();return;}
-      if(syncCfg.lastHash&&lh===syncCfg.lastHash){
-        const ok=await pullCloud(true);
-        if(ok)toast('已自动同步云端最新数据 ☁');
-      }else toast('云端和本机都有改动，点右上角 ☁ 处理');
-    }catch(e){}
-  },1200);
+  setSyncState(syncCfg.token?(syncCfg.lastHash&&contentHash()===syncCfg.lastHash?'ok':'dirty'):'off');
+  setTimeout(function(){syncNow(true)},800);
+  function onResume(){
+    if(!syncCfg.token)return;
+    const now=Date.now();
+    if(now-lastCheck<3000)return;   // 3 秒内不重复请求
+    lastCheck=now;syncNow(true);
+  }
+  document.addEventListener('visibilitychange',function(){
+    if(document.visibilityState==='hidden')flushSync();
+    else onResume();
+  });
+  window.addEventListener('pagehide',flushSync);
+  window.addEventListener('focus',onResume);
+  setInterval(function(){if(document.visibilityState==='visible')onResume()},45000);
 })();
 
 /* ================= 多份图谱管理 ================= */
